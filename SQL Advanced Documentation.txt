@@ -1,0 +1,293 @@
+﻿Advanced Assignment
+
+
+Q1: Monthly Stock Growth per Product Category
+Full Query
+WITH
+AddMonthlyStock as (
+ SELECT
+ Product.name as Product
+ ,date_trunc(date(inv.created_at),MONTH) as Month
+ ,count(inv.id) as Stock
+ FROM fsda-sql-01.TheLook_Ecommerce.inventory_items as inv
+ FULL OUTER JOIN fsda-sql-01.TheLook_Ecommerce.products as Product
+   ON inv.product_id = Product.id
+ WHERE inv.sold_at IS NULL
+ group by 1,2
+ order by 2
+)
+,
+MonthlyStock as (
+SELECT
+ Product.category as Category
+ , Stock.Month
+ , SUM(Stock.Stock) as Amount
+FROM AddMonthlyStock as Stock
+FULL OUTER JOIN fsda-sql-01.TheLook_Ecommerce.products as Product
+   ON Stock.Product = Product.name
+GROUP BY 1,2
+ORDER BY 1,2
+)
+,
+WithLag as (
+SELECT
+ Stock.Category as Category
+ , Stock.Month  as Month
+ , Stock.Amount as Amount
+ , LAG(Stock.Amount) OVER (PARTITION BY Stock.Category ORDER BY Stock.Month) as PrevStock
+ FROM MonthlyStock as Stock
+ Order by 1, 2
+)
+SELECT
+ Category
+ , Month
+ , Amount
+ , ROUND(SAFE_DIVIDE(Amount - PrevStock, PrevStock), 2) as Growth
+FROM WithLag
+ORDER BY 2 DESC
+
+
+CTE 1
+AddMonthlyStock as (
+ SELECT
+ Product.name as Product
+ ,date_trunc(date(inv.created_at),MONTH) as Month
+ ,count(inv.id) as Stock
+ FROM fsda-sql-01.TheLook_Ecommerce.inventory_items as inv
+ FULL OUTER JOIN fsda-sql-01.TheLook_Ecommerce.products as Product
+   ON inv.product_id = Product.id
+ WHERE inv.sold_at IS NULL
+ group by 1,2
+ order by 1,2
+)
+
+
+Result
+  
+
+
+
+CTE 2
+MonthlyStock as (
+SELECT
+ Product.category as Category
+ , Stock.Month
+ , SUM(Stock.Stock) as Amount
+FROM AddMonthlyStock as Stock
+FULL OUTER JOIN fsda-sql-01.TheLook_Ecommerce.products as Product
+   ON Stock.Product = Product.name
+GROUP BY 1,2
+ORDER BY 1,2
+)
+
+
+Result
+  
+
+
+
+CTE 3
+SELECT
+ Stock.Category as Category
+ , Stock.Month  as Month
+ , Stock.Amount as Amount
+ , LAG(Stock.Amount) OVER 
+(PARTITION BY Stock.Category ORDER BY Stock.Month) as PrevStock
+ FROM MonthlyStock as Stock
+ Order by 1, 2
+)
+
+
+________________
+
+
+Result
+  
+
+
+
+Final Result
+SELECT
+ Category
+ , Month
+ , Amount
+ , ROUND(SAFE_DIVIDE(Amount - PrevStock, PrevStock), 2) as Growth
+FROM WithLag
+ORDER BY 2 DESC
+
+
+Result
+  
+
+________________
+
+
+
+
+Q2: 2022 Monthly Retention Cohort Analysis
+Full Query
+WITH
+ UserLogs as (
+   SELECT Distinct
+   User.id as UserID
+   ,DATE_TRUNC(Date(User.created_at), MONTH) as Register_Date
+   ,DATE_TRUNC(DATE(Event.created_at),MONTH) as Logins
+   FROM fsda-sql-01.TheLook_Ecommerce.users as User
+   INNER JOIN fsda-sql-01.TheLook_Ecommerce.events as Event
+     ON User.id = Event.user_id
+   where Event.event_type = "department"
+   AND User.created_at >= '2022-01-01' AND User.created_at < '2023-01-01'
+   AND Event.created_at < '2023-01-01'
+   Order by 1,3
+ )
+ ,
+ UserLevel as (
+   SELECT
+   *
+   , DATE_DIFF(Logins,Register_Date,MONTH) as DiffMonth
+   , COUNT(DISTINCT UserID) over (PARTITION BY Register_Date) as Cohort_Size
+   FROM UserLogs
+ )
+ ,
+ CohortSize as (
+   SELECT
+   DATE_TRUNC(DATE(created_at), MONTH) AS RegisterMonth
+   ,COUNT(DISTINCT id) AS Cohort_Size
+ FROM fsda-sql-01.TheLook_Ecommerce.users
+ WHERE created_at >= '2022-01-01' AND created_at < '2023-01-01'
+ GROUP BY RegisterMonth
+ )
+ ,
+ Cohort as (
+   SELECT
+   Register_Date as RegisterMonth
+   ,Level. DiffMonth as Month
+   ,Cohort.Cohort_Size
+   ,COUNT(DISTINCT Level.UserID) as Total_User
+   FROM UserLevel as Level
+   INNER JOIN CohortSize as Cohort
+     ON Cohort.RegisterMonth = Level.Register_Date
+   GROUP BY 1,2,3
+   ORDER BY 1,2
+ )
+
+
+ SELECT
+ *
+ ,ROUND(SAFE_DIVIDE(Cohort.Total_User,Cohort.Cohort_Size),2) as Percentage
+ FROM Cohort
+
+
+
+
+CTE 1
+   SELECT Distinct
+   User.id as UserID
+   ,DATE_TRUNC(Date(User.created_at), MONTH) as Register_Date
+   ,DATE_TRUNC(DATE(Event.created_at),MONTH) as Logins
+   FROM fsda-sql-01.TheLook_Ecommerce.users as User
+   INNER JOIN fsda-sql-01.TheLook_Ecommerce.events as Event
+     ON User.id = Event.user_id
+   where Event.sequence_number = 1
+   Order by 1,3
+Result
+  
+
+
+
+________________
+CTE 2
+ UserLevel as (
+   SELECT
+   *
+   , DATE_DIFF(Logins,Register_Date,MONTH) as DiffMonth
+   , COUNT(DISTINCT UserID) over (PARTITION BY Register_Date) as Cohort_Size
+   FROM UserLogs
+ )
+
+
+Result
+  
+
+
+
+CTE 3
+CohortSize as (
+   SELECT
+   DATE_TRUNC(DATE(created_at), MONTH) AS RegisterMonth
+   ,COUNT(DISTINCT id) AS Cohort_Size
+ FROM fsda-sql-01.TheLook_Ecommerce.users
+ WHERE created_at >= '2022-01-01' AND created_at < '2023-01-01'
+ GROUP BY RegisterMonth
+ )
+
+
+Result
+  
+
+________________
+
+
+
+
+CTE 4
+ Cohort as (
+   SELECT
+   Register_Date as RegisterMonth
+   ,Level. DiffMonth as Month
+   ,Cohort.Cohort_Size
+   ,COUNT(DISTINCT Level.UserID) as Total_User
+   FROM UserLevel as Level
+   INNER JOIN CohortSize as Cohort
+     ON Cohort.RegisterMonth = Level.Register_Date
+   GROUP BY 1,2,3
+   ORDER BY 1,2
+ )
+
+
+
+
+
+
+Result
+  
+________________
+
+
+
+Final Result
+ SELECT
+ *
+ ,ROUND(SAFE_DIVIDE(Cohort.Total_User,Cohort.Cohort_Size),2) as Percentage
+ FROM Cohort
+
+
+Result
+  
+
+
+
+
+
+Cohort Analysis
+Using data from the final result imported to google sheet, we can use Pivot to make a Cohort Analysis with the following pivot setup
+
+
+  
+
+After copying to another Sheet, I Apply the Conditional Formating
+  
+
+
+
+The Result is
+
+
+  
+
+
+
+BCG Matrix
+Using data of December 2021
+Growth of Each Category
+Amount
